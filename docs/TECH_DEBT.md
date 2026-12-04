@@ -8,6 +8,27 @@ Entries are removed, not ticked off — the git history keeps the record.
 
 ## Open
 
+### `tar` is forced to 8.x under two packages that declare 7.x
+
+**Where** `package.json` `overrides.tar`
+
+`@capacitor/cli` (`tar ^7.5.3`) and `@mapbox/node-pre-gyp` (`tar ^7.4.0`, reached through Nuxt's file
+tracer) both declare tar 7, and node-tar 7 carries about twenty advisories whose fixes landed only in
+8.0. The override puts 8.1.2 under both.
+
+It is safe here because of what each one calls: only `extract({ file, cwd })`, which tar 8 keeps. Capacitor
+extracts template tarballs bundled inside itself (`cap add`, not `cap sync`), and node-pre-gyp extracts
+prebuilt binaries only from `install`, which never runs under `npm ci --ignore-scripts`. Neither extracts
+anything an attacker supplies, so the advisories were not reachable in the first place; the override exists
+to stop the alerts and to not sit on a known-vulnerable parser. A round trip of `tar.create` then
+`tar.extract` through each package's own resolution was checked by hand, and `cap sync` is exercised by CI.
+
+Not verified: the other tar code paths in either package (`cap migrate`, a `node-pre-gyp install`),
+because nothing here runs them. If one starts to, test it first. tar 8 also requires Node 22 or newer.
+
+**Clears when** `@capacitor/cli` and `@mapbox/node-pre-gyp` both declare tar 8 themselves; delete the
+override then.
+
 ### Updating the watch app over an older sideload can fail on the signing key
 
 **Where** `android/wear/build.gradle`
