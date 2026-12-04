@@ -297,6 +297,21 @@ instead of sideloading.
 **A tag publishes to closed testing (`alpha`),** which *is* reviewed by Google before testers
 see it. That review is the reason this stays deliberate:
 
+The easiest way is the **Cut a release** workflow: Actions -> *Cut a release* -> *Run workflow* from
+`master`, type the version (`0.15.1`), run. It does the same as the commands below, and refuses anything
+that would be wrong to release: a version that is malformed, already used, or not newer than the latest
+tag; one `scripts/app-version.sh` would not turn into a sane versionCode (Play can never take a code
+back); a commit that is not on master; or one whose `web` and `main` checks have not passed. *Dry run*
+checks all of that and creates nothing, so it is a safe way to see what a release would do.
+
+It starts the publish itself rather than relying on the tag. GitHub does not fire `push` triggers for a
+ref created with the built-in `GITHUB_TOKEN` (so a workflow cannot trigger itself forever), which means a
+tag made by the workflow would never start `publish-play.yml` or `sync-play-listing.yml`; `workflow_dispatch`
+is the exception it allows, so both are dispatched from the new tag with the track fixed to `alpha`.
+Production is deliberately not offered here.
+
+By hand, the same thing is:
+
 ```shell
 git tag v0.14.0
 git push origin v0.14.0

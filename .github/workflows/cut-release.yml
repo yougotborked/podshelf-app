@@ -1,0 +1,177 @@
+name: Cut a release
+
+# Tags a commit on master and starts its publish to Play's closed testing track (alpha).
+#
+#   Actions -> Cut a release -> Run workflow -> version 0.15.1
+#
+# It does the same thing as `git tag v0.15.1 && git push origin v0.15.1` - and exists because a
+# person, or an agent working from a restricted sandbox, cannot always push a tag. It refuses
+# anything that would be wrong to release, so running it is safer than tagging by hand:
+#
+#   - the version must be MAJOR.MINOR.PATCH, newer than every existing release tag, and unused;
+#   - scripts/app-version.sh - the one implementation of the version scheme - must accept it and
+#     derive exactly that version, so a tag that would produce a nonsense versionCode (which Play
+#     can never take back) is caught here and not after an upload;
+#   - the commit must be on master and its `web` and `main` checks must have passed.
+#
+# Why this dispatches the publish instead of relying on the tag: GitHub does not fire `push`
+# triggers for a ref created with the built-in GITHUB_TOKEN (it would let a workflow trigger itself
+# forever), so a tag made here would never start publish-play.yml or sync-play-listing.yml, which
+# listen for `v*` tag pushes. workflow_dispatch is the exception GitHub allows, so both are
+# started explicitly, from the new tag, with the track fixed to alpha.
+#
+# Only closed testing, deliberately. Production is a different decision, and one that needs a
+# human to have applied for production access in Play Console first.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, for example 0.15.1 (the tag will be v0.15.1)'
+        required: true
+        type: string
+      commit:
+        description: 'Full SHA on master to release. Empty means the current tip of master.'
+        required: false
+        type: string
+      dry_run:
+        description: 'Check everything and report what would happen, but create no tag and start nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # create the tag ref
+  actions: write # start publish-play.yml and sync-play-listing.yml
+  checks: read # read the commit's check runs
+
+# One release at a time. A second dispatch waits instead of racing the first for the same tag.
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    # The commit, and the workflow file that decides what is allowed, both come from master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_INPUT: ${{ inputs.version }}
+      COMMIT_INPUT: ${{ inputs.commit }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+        with:
+          # Every tag and the history behind them: scripts/app-version.sh counts commits since the
+          # newest tag, and the ancestry check below needs master's history.
+          fetch-depth: 0
+
+      - name: Work out what would be tagged, and refuse anything unsafe
+        id: plan
+        run: |
+          set -euo pipefail
+
+          fail() { echo "::error::$*"; exit 1; }
+
+          version="${VERSION_INPUT#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || fail "'$VERSION_INPUT' is not MAJOR.MINOR.PATCH (for example 0.15.1)."
+          tag="v$version"
+
+          commit="${COMMIT_INPUT:-$GITHUB_SHA}"
+          commit="$(git rev-parse --verify --quiet "${commit}^{commit}")" \
+            || fail "'${COMMIT_INPUT:-$GITHUB_SHA}' is not a commit in this repository."
+
+          git fetch --quiet origin master
+          git merge-base --is-ancestor "$commit" origin/master \
+            || fail "$commit is not on master. Only master is released."
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            fail "The tag $tag already exists. A tag is never moved; choose the next version."
+          fi
+
+          # Newer than every release tag. `latest` and other non-version tags are ignored.
+          newest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sed 's/^v//' | sort -V | tail -1)"
+          if [ -n "$newest" ]; then
+            top="$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -1)"
+            [ "$top" = "$version" ] \
+              || fail "$version is not newer than the existing release v$newest. Play will not take a lower versionCode."
+          fi
+
+          # The real test of whether this tag is acceptable: put it on the commit locally (never
+          # pushed) and ask the one implementation of the scheme what version it derives.
+          git checkout --quiet --detach "$commit"
+          git tag "$tag" "$commit"
+          trap 'git tag --delete "$tag" >/dev/null 2>&1 || true' EXIT
+          # Its explanation of a bad version goes to stderr, so capture that for the message.
+          err="$(mktemp)"
+          derived="$(scripts/app-version.sh 2>"$err")" \
+            || fail "scripts/app-version.sh rejected $tag: $(tr '\n' ' ' <"$err")"
+          eval "$derived"
+          [ "$PODSHELF_VERSION_NAME" = "$version" ] \
+            || fail "$tag would build as $PODSHELF_VERSION_NAME, not $version."
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$PODSHELF_VERSION_CODE" >> "$GITHUB_OUTPUT"
+          previous="${newest:+v$newest}"
+          echo "Plan: tag $tag on $commit (versionCode $PODSHELF_VERSION_CODE, previous release ${previous:-none})"
+
+      - name: Check that the commit passed CI
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          results="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --paginate \
+            --jq '.check_runs[] | select(.name == "web" or .name == "main") | "\(.name)=\(.conclusion // .status)"')"
+          echo "$results"
+          for job in web main; do
+            grep -q "^$job=" <<<"$results" \
+              || { echo "::error::No '$job' check on $COMMIT yet. Wait for CI to finish, or release a commit that has run it."; exit 1; }
+          done
+          if grep -qv '=success$' <<<"$results"; then
+            echo "::error::$COMMIT has a web or main check that did not succeed. Fix or re-run it first."
+            exit 1
+          fi
+
+      - name: Create the tag
+        if: ${{ env.DRY_RUN != 'true' }}
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST \
+            -f ref="refs/tags/$TAG" -f sha="$COMMIT" --jq '"created \(.ref) at \(.object.sha)"'
+
+      - name: Start the Play publish and the listing sync
+        if: ${{ env.DRY_RUN != 'true' }}
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # See the header: a tag created with GITHUB_TOKEN starts nothing by itself.
+          if ! { gh workflow run publish-play.yml --ref "$TAG" -f track=alpha \
+                 && gh workflow run sync-play-listing.yml --ref "$TAG" -f dry_run=false; }; then
+            echo "::error::The tag $TAG was created, but starting its workflows failed. Run 'Publish to Play' from ref $TAG with track=alpha, then 'Sync Play listing' from the same ref."
+            exit 1
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          {
+            echo "### Cut a release"
+            if [ -z "${TAG:-}" ]; then
+              echo "Nothing was tagged: the checks above refused this release."
+            elif [ "$DRY_RUN" = "true" ]; then
+              echo "**Dry run.** \`$TAG\` on \`$COMMIT\` (versionCode $CODE) passed every check. Nothing was created."
+            else
+              echo "Tagged \`$TAG\` on \`$COMMIT\` (versionCode $CODE) and started its publish to the closed testing track and its listing sync."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
