@@ -18,3 +18,10 @@ updates:
       # genuinely newer epubjs ever appears, delete this.
       - dependency-name: epubjs
         versions: [">=0.4.0"]
+      # vue-tsc is pinned to 2.2.10 on purpose, and scripts/typecheck.mjs refuses to run on any other
+      # major: 3.x aborts partway through this project and still prints "Found 0 errors", a false pass.
+      # A Dependabot security update rewrote the pin to 3.3.14 and the typecheck step (correctly)
+      # failed. The vue-tsc advisories are in build tooling, so stay on 2.x until the false pass is
+      # shown to be fixed - see CLAUDE.md before touching this.
+      - dependency-name: vue-tsc
+        versions: [">=3.0.0"]

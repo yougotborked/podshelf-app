@@ -55,6 +55,13 @@ export async function bootApp(page: Page, path: string, viewport: ViewportName =
 
   const server = await installMockServer(page)
 
+  // Nuxt's dev server (4.7 on) holds an EventSource open to /__nuxt_dev__/error/events for the life
+  // of the page - the stream behind its dev error overlay - and a request that never finishes means
+  // 'networkidle' never arrives: every test timed out at goto, with the app itself fine. Nothing here
+  // reads that overlay (an uncaught error is already collected by the pageerror listener above), so
+  // refuse it and let the page settle.
+  await page.route('**/__nuxt_dev__/error/events*', (route) => route.abort())
+
   await page.goto(path, { waitUntil: 'networkidle' })
   await page.waitForLoadState('networkidle')
 
