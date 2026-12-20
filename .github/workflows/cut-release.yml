@@ -111,10 +111,12 @@ jobs:
           [ "$PODSHELF_VERSION_NAME" = "$version" ] \
             || fail "$tag would build as $PODSHELF_VERSION_NAME, not $version."
 
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "code=$PODSHELF_VERSION_CODE" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "commit=$commit"
+            echo "version=$version"
+            echo "code=$PODSHELF_VERSION_CODE"
+          } >> "$GITHUB_OUTPUT"
           previous="${newest:+v$newest}"
           echo "Plan: tag $tag on $commit (versionCode $PODSHELF_VERSION_CODE, previous release ${previous:-none})"
 
