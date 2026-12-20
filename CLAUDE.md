@@ -76,8 +76,9 @@ no distrobox, no preinstalled Android tooling — so an agent session can verify
 instead of pushing to find out.
 
 **Run it before pushing.** CI (`.github/workflows/build-apk.yml`) runs the same checks: the
-`web` job does lint + typecheck + i18n + vitest, the `main` job does `staticAnalysis
-testDebugUnitTest assembleDebug`. Its `publish` and `release` jobs are gated to
+`web` job does lint + typecheck + i18n + theme + vitest, the `main` job does `staticAnalysis
+testDebugUnitTest assembleDebug`, `e2e` runs `npm run screenshots`, `r8` runs
+`scripts/check-app-r8.sh`, and `workflows` runs actionlint over `.github/workflows`. Its `publish` and `release` jobs are gated to
 `refs/heads/master` and show as **skipped** on every other branch — that is the gate, not a
 failure.
 

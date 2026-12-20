@@ -58,8 +58,124 @@ jobs:
       - name: Check i18n files are alphabetized
         run: npm run check:i18n
 
+      # The colour-vocabulary check verify.sh runs. It was never in CI, so a retired alias or a
+      # raw palette colour could merge and render as no colour at all on one theme.
+      - name: Theme tokens
+        run: node scripts/check-theme-tokens.mjs
+
       - name: Unit tests
         run: npm run test:unit
+
+  # Boots the real app in headless Chromium against the fake server in test/e2e/fixtures and
+  # walks every main screen at both sides of the 600dp boundary and in all three themes.
+  # expectAppRendered fails on an empty body or any uncaught exception, so this is the one check
+  # that catches "the app renders blank" - which unit tests, lint and the Kotlin build all miss.
+  e2e:
+    # Not ubuntu-latest: that is 26.04 now, and Playwright 1.58 refuses to install Chromium on it
+    # ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+
+      - name: Use Node.js 24.x with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Boot the app and walk every screen
+        run: npm run screenshots
+
+      # The screenshots are what to look at when a layout or theme change is in question, and the
+      # Playwright output is what explains a red run.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            docs/screenshots/**
+            test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # R8's keep rules can only be judged by running what R8 produced: a class reached by name and
+  # renamed fails at runtime, never at build time. This used to run only in the Play workflow, at
+  # upload time - after the change had merged. scripts/check-app-r8.sh re-runs the release shrink,
+  # checks every class the platform builds by name kept its constructor, and reads records stored
+  # by the current app back through the shrunk one.
+  r8:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Use Node.js 24.x with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Derive the app version from the newest tag
+        run: scripts/app-version.sh >> "$GITHUB_ENV"
+
+      - name: Build Nuxt project (static)
+        run: npm run generate
+
+      - name: Copy web to Android (Capacitor)
+        run: npx cap sync
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Install the Android SDK packages the build needs
+        run: scripts/install-android-sdk.sh
+
+      - name: Run the shrunk release app against stored data
+        run: scripts/check-app-r8.sh
+
+  # Workflow files are code that only runs on GitHub, so a typo in one is found by the run it
+  # breaks - often a release. actionlint checks expressions, job references and shell snippets.
+  workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+
+      - name: Lint the workflow files
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
 
   main:
     runs-on: ubuntu-latest
@@ -159,9 +275,9 @@ jobs:
         run: |
           build="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
           mv -v android/app/build/outputs/apk/debug/app-debug.apk \
-                android/app/build/outputs/apk/debug/podshelf-${build}.apk
+                "android/app/build/outputs/apk/debug/podshelf-${build}.apk"
           mv -v android/wear/build/outputs/apk/debug/wear-debug.apk \
-                android/wear/build/outputs/apk/debug/podshelf-wear-${build}.apk
+                "android/wear/build/outputs/apk/debug/podshelf-wear-${build}.apk"
 
       - name: Upload app artifact
         uses: actions/upload-artifact@v4
@@ -229,8 +345,10 @@ jobs:
           sed -i "s/__COMMIT__/$(git rev-parse --short HEAD)/g" index.html
           # Matched by prefix rather than by `ls *apk`, which now finds two files and would
           # substitute both names into one href.
-          sed -i "s/__APK__/$(ls podshelf-[0-9]*.apk | head -1 | xargs -n1 basename)/g" index.html
-          sed -i "s/__WEAR_APK__/$(ls podshelf-wear-*.apk | head -1 | xargs -n1 basename)/g" index.html
+          phone=(podshelf-[0-9]*.apk)
+          watch=(podshelf-wear-*.apk)
+          sed -i "s/__APK__/${phone[0]}/g" index.html
+          sed -i "s/__WEAR_APK__/${watch[0]}/g" index.html
           # Replace repository placeholder so forks point to their own repo (owner/name)
           sed -i "s|__REPO__|${GITHUB_REPOSITORY}|g" index.html privacy.html
 
@@ -274,10 +392,14 @@ jobs:
       - name: Get APK filenames and commit info
         id: info
         run: |
-          echo "apk=$(ls apk/*.apk | head -1)" >> "$GITHUB_OUTPUT"
-          echo "wearApk=$(ls wear-apk/*.apk | head -1)" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_OUTPUT"
+          phone=(apk/*.apk)
+          watch=(wear-apk/*.apk)
+          {
+            echo "apk=${phone[0]}"
+            echo "wearApk=${watch[0]}"
+            echo "sha=$(git rev-parse --short HEAD)"
+            echo "date=$(date -u '+%Y-%m-%d %H:%M UTC')"
+          } >> "$GITHUB_OUTPUT"
 
       # Delete the existing 'latest' tag+release (if any) then recreate it.
       # This keeps the Releases page to a single entry instead of accumulating
@@ -303,6 +425,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The backticks below are Markdown for the release notes, not command substitution.
+          # shellcheck disable=SC2016
           printf 'Debug builds from `master` at %s\n\nCommit: [%s](https://github.com/%s/commit/%s)\n\n| File | Install on |\n| --- | --- |\n| `podshelf-*.apk` | Your phone |\n| `podshelf-wear-*.apk` | Your Wear OS watch |\n\nThe watch app streams and downloads from your Audiobookshelf server directly, but the phone\napp is what sends it your server details and your queue, so install both - the watch cannot\nbe set up on its own.\n\n> This release is automatically overwritten on every push to master.\n' \
             "${{ steps.info.outputs.date }}" \
             "${{ steps.info.outputs.sha }}" \
