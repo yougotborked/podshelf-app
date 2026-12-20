@@ -115,4 +115,35 @@ class PlaybackResumeRulesTest {
     assertEquals(ResumeStrategy.NOTHING, resumeStrategy(false, false))
     assertEquals(ResumeStrategy.NOTHING, resumeStrategy(false, true))
   }
+
+  // The car-resume regression, with the numbers from the reporting device's log: the episode
+  // started at 0 at 17:26, was paused - and saved - at 1567.8s at 17:40, and the next morning the
+  // car's play button resumed it from 0.
+
+  @Test
+  fun `a later progress record wins over the position the session started at`() {
+    val startedAt = 1_797_722_787_000L
+    val pausedAt = 1_797_723_640_614L
+    assertEquals(1567.813, resumePositionSeconds(0.0, startedAt, 1567.813, pausedAt), 0.0)
+  }
+
+  @Test
+  fun `a stored session newer than the progress record keeps its own position`() {
+    assertEquals(300.0, resumePositionSeconds(300.0, 2_000L, 120.0, 1_000L), 0.0)
+  }
+
+  @Test
+  fun `no progress record falls back to the stored session`() {
+    assertEquals(42.0, resumePositionSeconds(42.0, 1_000L, null, null), 0.0)
+  }
+
+  @Test
+  fun `an unusable progress position falls back to the stored session`() {
+    assertEquals(42.0, resumePositionSeconds(42.0, 1_000L, Double.NaN, 2_000L), 0.0)
+  }
+
+  @Test
+  fun `a tie goes to the progress record`() {
+    assertEquals(90.0, resumePositionSeconds(60.0, 1_000L, 90.0, 1_000L), 0.0)
+  }
 }

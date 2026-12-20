@@ -38,6 +38,9 @@ class MediaProgressSyncer(
   var listeningTimerRunning: Boolean = false
 
   private var lastSyncTime: Long = 0
+  // When the server was last sent progress. Separate from lastSyncTime, which a local item's sync
+  // resets on every tick - see shouldSendServerSync.
+  private var lastServerSyncTime: Long = 0
   private var failedSyncs: Int = 0
 
   var currentPlaybackSession: PlaybackSession? = null // copy of pb session currently syncing
@@ -80,6 +83,7 @@ class MediaProgressSyncer(
 
     listeningTimerRunning = true
     lastSyncTime = System.currentTimeMillis()
+    lastServerSyncTime = lastSyncTime
     currentPlaybackSession = playbackSession.clone()
     Log.d(
             tag,
@@ -108,12 +112,14 @@ class MediaProgressSyncer(
                   // Set auto sleep timer if enabled and within start/end time
                   playerNotificationService.sleepTimerManager.checkAutoSleepTimer()
 
-                  // Only sync with server on unmetered connection every 15s OR sync with server if
-                  // last sync time is >= 60s
+                  // Every tick on an unmetered network, else at most every metered interval
                   val shouldSyncServer =
-                          PlayerNotificationService.isUnmeteredNetwork ||
-                                  System.currentTimeMillis() - lastSyncTime >=
-                                          METERED_CONNECTION_SYNC_INTERVAL
+                          shouldSendServerSync(
+                                  PlayerNotificationService.isUnmeteredNetwork,
+                                  System.currentTimeMillis(),
+                                  lastServerSyncTime,
+                                  METERED_CONNECTION_SYNC_INTERVAL.toLong()
+                          )
 
                   val currentTime = playerNotificationService.getCurrentTimeSeconds()
                   if (currentTime > 0) {
@@ -333,6 +339,7 @@ class MediaProgressSyncer(
                         !it.libraryItemId.isNullOrEmpty() &&
                         isConnectedToSameServer
         ) {
+          lastServerSyncTime = System.currentTimeMillis()
           apiHandler.sendLocalProgressSync(it) { syncSuccess, errorMsg ->
             val stillCurrent = currentSessionId == it.id
 
@@ -377,6 +384,7 @@ class MediaProgressSyncer(
             failedSyncs = 0
             playerNotificationService.alertSyncSuccess()
             lastSyncTime = System.currentTimeMillis()
+            lastServerSyncTime = lastSyncTime
           }
           // Always the session that was just synced, never whatever is current now
           DeviceManager.dbManager.removePlaybackSession(syncingSessionId)
