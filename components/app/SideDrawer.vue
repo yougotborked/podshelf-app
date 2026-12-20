@@ -23,7 +23,7 @@
           <p class="text-xs text-md-on-surface-variant" style="word-break: break-word">{{ serverConnectionConfig.address }} (v{{ serverSettings.version }})</p>
         </div>
         <div class="flex items-center">
-          <p class="text-xs">{{ config.public.version }}</p>
+          <button type="button" :tabindex="show ? 0 : -1" class="text-xs underline-offset-2 hover:underline" @click="openVersionOnGithub">{{ config.public.version }}</button>
           <div class="flex-grow" />
           <div v-if="user" class="flex items-center" @click="toggleOfflineMode">
             <p class="text-xs pr-2">{{ offlineModeEnabled ? getStrings().ButtonConnect : getStrings().ButtonDisconnect }}</p>
@@ -102,6 +102,10 @@ async function clickAction(action: string) {
     const path = `/library/${librariesStore.currentLibraryId}`
     await userStore.openWebClient(path)
   }
+}
+
+function openVersionOnGithub() {
+  window.open(versionLink(String(config.public.version), String(config.public.commit)), '_blank')
 }
 
 function clickBackground() {

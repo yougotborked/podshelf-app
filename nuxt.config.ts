@@ -27,6 +27,19 @@ function appVersion(): string {
   }
 }
 
+/**
+ * The commit this build is from, so the drawer's version can link to it on a build that has no
+ * release tag of its own. CI sets GITHUB_SHA; a local build asks git; neither is required.
+ */
+function appCommit(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA
+  try {
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+
 export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
@@ -56,6 +69,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       version: appVersion(),
+      commit: appCommit(),
       ANDROID_APP_URL: 'https://play.google.com/store/apps/details?id=com.podshelf.app',
       IOS_APP_URL: '',
     }
