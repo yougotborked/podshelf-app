@@ -55,7 +55,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Full history and tags, because scripts/app-version.sh derives the version by asking
           # git for the newest tag and counting commits since it. The default shallow clone has
