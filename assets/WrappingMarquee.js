@@ -1,6 +1,10 @@
+// Plain constants, not #private fields: the player keeps an instance in a Vue ref, and a #private
+// field cannot be read through the reactive Proxy Vue wraps it in. Every init threw
+// "Cannot read private member" from startTimer and long titles never scrolled.
+const SCROLL_DELAY_MS = 2000
+const SCROLL_SPEED_MS_PER_PX = 30
+
 class WrappingMarquee {
-  #scrollDelay = 2000
-  #scrollSpeed = 30
 
   /**
    * @param {HTMLElement} el
@@ -41,7 +45,7 @@ class WrappingMarquee {
     let textScrollAmount = this.el.scrollWidth
     this.pEl.textContent = this.innerText + '\u00A0'.repeat(15) // \u00A0 = non-breaking space
     let totalScrollAmount = this.el.scrollWidth
-    let scrollDuration = totalScrollAmount * this.#scrollSpeed
+    let scrollDuration = totalScrollAmount * SCROLL_SPEED_MS_PER_PX
 
     this.pEl.textContent = this.pEl.textContent + this.innerText
 
@@ -83,7 +87,7 @@ class WrappingMarquee {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       this.startScroll()
-    }, this.#scrollDelay)
+    }, SCROLL_DELAY_MS)
   }
 
   reset() {
