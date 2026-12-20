@@ -1077,8 +1077,11 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       return when (resumeStrategy(true, session.isLocal)) {
         ResumeStrategy.NOTHING -> false
         ResumeStrategy.PREPARE_STORED -> {
-          Log.i(tag, "play: preparing stored local session ${session.mediaItemId}")
-          preparePlayer(session.clone(), true, mediaManager.getSavedPlaybackRate())
+          val toPrepare = session.clone()
+          val progress = DeviceManager.dbManager.getLocalMediaProgress(toPrepare.localMediaProgressId)
+          toPrepare.currentTime = resumePositionSeconds(toPrepare.currentTime, toPrepare.updatedAt, progress?.currentTime, progress?.lastUpdate)
+          Log.i(tag, "play: preparing stored local session ${session.mediaItemId} at ${toPrepare.currentTime}s")
+          preparePlayer(toPrepare, true, mediaManager.getSavedPlaybackRate())
           true
         }
         ResumeStrategy.REQUEST_NEW_SESSION -> {

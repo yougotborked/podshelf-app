@@ -85,3 +85,27 @@ fun needsServerConnectionRestored(
   if (sessionIsLocal) return false
   return sessionConfigId != currentConfigId
 }
+
+/**
+ * Where a stored session should resume from: the stored session's own position, or the item's
+ * progress record, whichever was written last.
+ *
+ * `lastPlaybackSession` is written once, by `preparePlayer`, when an episode *starts* - so its
+ * `currentTime` is the position playback began at, usually 0 for a new episode. Every periodic
+ * sync and the final pause sync write the item's progress record instead and leave the stored
+ * session alone. Resuming from the stored session alone - which is what a car or a headset play
+ * button does after the process has been restarted - therefore went back to the start of the
+ * episode, although the real position had been saved all along.
+ *
+ * A tie goes to the progress record: it is the one every sync writes.
+ */
+fun resumePositionSeconds(
+  storedTime: Double,
+  storedUpdatedAt: Long,
+  progressTime: Double?,
+  progressLastUpdate: Long?
+): Double {
+  if (progressTime == null || progressLastUpdate == null) return storedTime
+  if (progressTime.isNaN()) return storedTime
+  return if (progressLastUpdate >= storedUpdatedAt) progressTime else storedTime
+}
