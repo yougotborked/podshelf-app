@@ -25,3 +25,11 @@ updates:
       # shown to be fixed - see CLAUDE.md before touching this.
       - dependency-name: vue-tsc
         versions: [">=3.0.0"]
+
+  # Version updates for the actions the workflows pin. Low risk, and the alternative is finding
+  # out an action was deprecated when a release run fails.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
