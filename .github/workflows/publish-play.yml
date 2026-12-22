@@ -217,7 +217,7 @@ jobs:
         run: npx cap sync android
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       # The same packages, from the same script, that the Build APK job installs - compileSdk 37
       # is a minor-versioned platform an older sdkmanager cannot see.
