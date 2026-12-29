@@ -30,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Tags, so scripts/app-version.sh can name the build after the release it follows.
           # The default shallow checkout fetches none, which is how the version silently became
@@ -80,7 +80,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Use Node.js 24.x with npm cache
         uses: actions/setup-node@v4
@@ -124,7 +124,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Lint the workflow files
         run: |
@@ -185,7 +185,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Tags, so scripts/app-version.sh can name the build after the release it follows.
           # The default shallow checkout fetches none, which is how the version silently became
@@ -309,7 +309,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Tags, so scripts/app-version.sh can name the build after the release it follows.
           # The default shallow checkout fetches none, which is how the version silently became
@@ -370,7 +370,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Tags, so scripts/app-version.sh can name the build after the release it follows.
           # The default shallow checkout fetches none, which is how the version silently became

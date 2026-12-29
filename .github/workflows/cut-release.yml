@@ -60,7 +60,7 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Every tag and the history behind them: scripts/app-version.sh counts commits since the
           # newest tag, and the ancestry check below needs master's history.
