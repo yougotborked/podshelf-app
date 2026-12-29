@@ -41,6 +41,21 @@ are a floor, not a pin, so a newer release is still picked up.
 **Clears when** `listhen` and `engine.io-client` declare those ranges themselves; delete the overrides
 then.
 
+### `webpack` is forced to 5 under `@teckel/vue-pdf`'s loaders
+
+**Where** `package.json` `overrides.webpack`
+
+`@teckel/vue-pdf` depends on `raw-loader` and `worker-loader`, whose webpack peer npm installs. It was
+resolving to webpack 4, which brought `elliptic`, `braces` 2, `micromatch` 3, `serialize-javascript` 4 and
+`terser` 4 with it, none of which has a fix reachable from that tree. Nothing here runs webpack (the app
+is built by Vite, and the generated web bundle was the same with either major), so the override moves the
+unused peer to 5 and those packages drop out.
+
+`worker-loader` 2.0.0 declares only webpack 3 or 4. That would matter to a webpack build, which this is not.
+
+**Clears when** `@teckel/vue-pdf` is replaced (which also clears GHSA-wgrm-67xf-hhpq on its `pdfjs-dist`
+2.7); delete the override then.
+
 ### Updating the watch app over an older sideload can fail on the signing key
 
 **Where** `android/wear/build.gradle`
