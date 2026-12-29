@@ -14,7 +14,7 @@ Entries are removed, not ticked off — the git history keeps the record.
 
 `@capacitor/cli` (`tar ^7.5.3`) and `@mapbox/node-pre-gyp` (`tar ^7.4.0`, reached through Nuxt's file
 tracer) both declare tar 7, and node-tar 7 carries about twenty advisories whose fixes landed only in
-8.0. The override puts 8.1.2 under both.
+8.0. The override puts 8.1.5 or newer under both (8.1.4 and 8.1.5 fixed two more stream-handling advisories).
 
 It is safe here because of what each one calls: only `extract({ file, cwd })`, which tar 8 keeps. Capacitor
 extracts template tarballs bundled inside itself (`cap add`, not `cap sync`), and node-pre-gyp extracts
@@ -28,6 +28,18 @@ because nothing here runs them. If one starts to, test it first. tar 8 also requ
 
 **Clears when** `@capacitor/cli` and `@mapbox/node-pre-gyp` both declare tar 8 themselves; delete the
 override then.
+
+### `node-forge` and `ws` are floored by overrides
+
+**Where** `package.json` `overrides.node-forge`, `overrides.ws`
+
+`listhen` (Nuxt's dev server, so build-time only) pins node-forge 1.4.x, and `socket.io-client` ->
+`engine.io-client` reaches `ws` 8.21 in the shipped web bundle's dependency tree. Both had advisories
+fixed one minor later (node-forge 1.5.0, ws 8.23.0: an unbounded pong-response memory DoS). The overrides
+are a floor, not a pin, so a newer release is still picked up.
+
+**Clears when** `listhen` and `engine.io-client` declare those ranges themselves; delete the overrides
+then.
 
 ### Updating the watch app over an older sideload can fail on the signing key
 
